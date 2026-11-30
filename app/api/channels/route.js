@@ -55,7 +55,10 @@ export async function POST(request) {
       }
     }
 
-    return NextResponse.json({ channel }, { status: 201 })
+    // Never return verifyToken: it must only reach the inbox being verified,
+    // otherwise the account owner could confirm a third-party email themselves.
+    const { verifyToken, ...safeChannel } = channel
+    return NextResponse.json({ channel: safeChannel }, { status: 201 })
   } catch (error) {
     return NextResponse.json({ error: "Error: " + error.message }, { status: 500 })
   }
