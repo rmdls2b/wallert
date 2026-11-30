@@ -3,6 +3,7 @@ import { Resend } from "resend"
 import { NextResponse } from "next/server"
 import { escapeHtml, checkEmailLimit } from "../../../lib/security"
 import crypto from "crypto"
+import { classifyActivity } from "../../../lib/alert-filter"
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
 
@@ -50,8 +51,16 @@ export async function POST(request) {
 
     const payload = JSON.parse(rawBody)
     const activities = payload?.event?.activity || []
+    const network = payload?.event?.network
 
     for (const tx of activities) {
+      // Ignore fake transfers emitted by untrusted token contracts (address poisoning).
+      const verdict = classifyActivity(tx, network)
+      if (!verdict.alert) {
+        console.log("Alchemy webhook: ignored activity", tx.hash || "", "-", verdict.reason)
+        continue
+      }
+
       const fromAddress = (tx.fromAddress || "").toLowerCase()
       const toAddress = (tx.toAddress || "").toLowerCase()
       const value = tx.value || 0
