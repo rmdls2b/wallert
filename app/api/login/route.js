@@ -5,6 +5,9 @@ import { createRateLimiter, signToken, getClientIp } from "../../lib/security"
 
 const prisma = new PrismaClient()
 const loginLimiter = createRateLimiter(5, 15 * 60 * 1000)
+// Hash of a random value, compared against when the email is unknown so that
+// both cases take the same time (otherwise response time reveals registered emails).
+const DUMMY_HASH = bcrypt.hashSync("wallert-dummy-" + Math.random(), 10)
 
 export async function POST(request) {
   try {
@@ -18,11 +21,8 @@ export async function POST(request) {
       return NextResponse.json({ error: "Email and password required" }, { status: 400 })
     }
     const user = await prisma.user.findUnique({ where: { email } })
-    if (!user) {
-      return NextResponse.json({ error: "Incorrect email or password" }, { status: 401 })
-    }
-    const valid = await bcrypt.compare(password, user.password)
-    if (!valid) {
+    const valid = await bcrypt.compare(password, user ? user.password : DUMMY_HASH)
+    if (!user || !valid) {
       return NextResponse.json({ error: "Incorrect email or password" }, { status: 401 })
     }
     if (!user.emailVerified) {
