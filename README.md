@@ -88,6 +88,7 @@ Required variables:
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token |
 | `TELEGRAM_WEBHOOK_SECRET` | Secret for Telegram webhook verification |
 | `DASHBOARD_PASSWORD` | Admin dashboard password |
+| `DASHBOARD_PATH` | Secret key required to open the admin dashboard (`/dashboard?key=...`). Without it, the dashboard always returns 404 (`openssl rand -hex 16`) |
 | `JWT_SECRET` | Secret key for JWT tokens (`openssl rand -hex 32`) |
 | `CRON_SECRET` | Secret key for cron endpoint (`openssl rand -hex 16`) |
 | `APP_URL` | Your instance URL (e.g. `https://your-domain.com`) |
@@ -110,8 +111,10 @@ npm start
 
 ```bash
 podman build -t wallert .
-podman run -d --name wallert --network host --env-file .env wallert
+podman run -d --name wallert --network host --env-file .env --restart=always wallert
 ```
+
+`--restart=always` restarts the container if it stops. To also start it after a server reboot, enable `podman-restart.service` (`systemctl enable podman-restart.service`). Changes to `.env` require recreating the container (`podman rm -f wallert`, then `podman run` again); `podman restart` does not reload it.
 
 ### Alchemy webhook
 
@@ -122,6 +125,8 @@ https://your-domain.com/api/webhook/alchemy
 ```
 
 Copy the webhook signing key from the Alchemy dashboard and set it as `ALCHEMY_SIGNING_KEY`.
+
+Alerts are only raised for native ETH and for tokens from a list of trusted contracts, to ignore fake token transfers (address poisoning). See [docs/alert-filtering.md](docs/alert-filtering.md).
 
 ### Telegram webhook
 
@@ -140,6 +145,24 @@ crontab -e
 ```
 
 The actual resend interval (default: 5 minutes) is controlled by `RESEND_INTERVAL_MS` in the code.
+
+### Admin dashboard
+
+The admin dashboard should not be reachable from the internet. With Nginx, block it in the server block, before `location /`:
+
+```nginx
+location ~ ^/(dashboard|api/dashboard-data|api/auth)(/|$) {
+    return 404;
+}
+```
+
+Then open it through an SSH tunnel from your own computer:
+
+```bash
+ssh -L 3000:localhost:3000 user@your-server
+```
+
+and browse to `http://localhost:3000/dashboard?key=<DASHBOARD_PATH>`.
 
 ### Removing beta limits
 
@@ -176,8 +199,9 @@ Even in case of a data breach, there is no direct link between Wallert, your ide
 
 ## Security
  
-The codebase implements standard authentication, rate limiting and webhook verification practices. The full source is available for audit. 
-Found a vulnerability? Open an issue or email [contact@wallert.app](mailto:contact@wallert.app)
+The codebase implements standard authentication, rate limiting and webhook verification practices. The full source is available for audit.
+
+Found a vulnerability? Please do not open a public issue. Report it privately to [contact@wallert.app](mailto:contact@wallert.app) or through GitHub's private vulnerability reporting (Security tab > Report a vulnerability).
 
 ---
 
